@@ -1,0 +1,31 @@
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Mise local overrides
+mise.local.toml
+.mise.local.toml
+
+# Bun / Node / JS / TS
+node_modules/
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+*.log
+bun-debug.log*
+
+# Caches & Temp
+.cache/
+tmp/
