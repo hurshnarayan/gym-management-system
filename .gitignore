@@ -29,3 +29,9 @@ bun-debug.log*
 # Caches & Temp
 .cache/
 tmp/
+
+# Generated Project Reports & Screenshots
+*Report*.pdf
+*Report*.docx
+*REPORT*.pdf
+report_assets/
