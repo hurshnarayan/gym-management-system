@@ -28,9 +28,10 @@
 - **Task runner (`justfile`)**: Use `just` and `justfile` for project recipes and scripts. Do not use `make` or `Makefile`.
 - **Package manager & runtime (`bun`)**: Use `bun` (and `bunx`) instead of `npm`, `npx`, `pnpm`, or `yarn` for installing dependencies, running scripts, and executing tests.
 
-## Documentation (`README.md`)
+## Documentation
+- **Keep `GEMINI.md` and `AGENTS.md` in sync**: Whenever project rules are added or updated in either `GEMINI.md` or `AGENTS.md`, apply the exact same change to the other file so both remain identical.
 - **Keep `README.md` up to date**: Update `README.md` whenever the architecture, prerequisites, `mise.toml` configuration, `justfile` recipes, or setup steps change.
-- **Plain English (caveman mode off)**: Write `README.md` in clear, normal English with essential technical terms so anyone reading it understands immediately. Never use compressed or caveman-style phrasing in documentation.
+- **Plain English (caveman mode off, then restore)**: Temporarily disable caveman mode while writing or updating `README.md` so documentation uses clear, normal English with essential technical terms. Never use compressed or caveman-style phrasing in `README.md`, and turn caveman mode back on immediately afterward.
 - **Clean, professional style**: Follow the clarity and polish of top open-source repositories (such as Hex). Do not use emojis, decorative dashes (em dashes or en dashes), or filler text. Keep instructions direct and uncomplicated.
 
 ## UI & Design
