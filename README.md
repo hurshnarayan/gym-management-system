@@ -1,18 +1,26 @@
-# gym
+# Gym Management System
 
-Repository for the gym application. This project uses `mise` for toolchain management, `just` for task automation, and `bun` as the JavaScript and TypeScript runtime and package manager.
+Full-stack single-page web application for managing gym memberships, trainers, subscription plans, and payment records. Built with React, TypeScript, a modular Bun REST API, and MySQL 8.4 managed through DBngin and inspectable in TablePlus.
+
+## Tech Stack
+
+- **Frontend**: React 19, TypeScript, Vite, Lucide icons, clean white studio design system documented in `DESIGN.md` (following `VoltAgent/awesome-design-md`)
+- **Backend**: Bun runtime, modular TypeScript REST API (`mysql2/promise`)
+- **Database**: MySQL 8.4 (DBngin local service on port `3306`, compatible with TablePlus)
+- **Tooling**: `mise` for runtime versions (`mise.toml`), `just` for task recipes (`justfile`), `bun` for package management and testing
 
 ## Prerequisites
 
 Install the following tools before setting up the project:
 
 - **Git**: Version control.
-- **mise**: Manages language runtimes and CLI tools consistently across machines.
+- **mise**: Manages `bun` and `just` versions pinned in `mise.toml`.
   - macOS (Homebrew): `brew install mise`
-  - Activate `mise` in your shell configuration (for example, `eval "$(mise activate zsh)"` in `~/.zshrc`).
-- **just** and **bun**: Installed and managed through `mise` (see `mise.toml` when configured, or global `mise` config).
+  - Activate `mise` in your shell profile (`eval "$(mise activate zsh)"` in `~/.zshrc`).
+- **DBngin**: Local database service manager running **MySQL 8.4** on port `3306`.
+- **TablePlus** (optional, recommended): Database GUI client to inspect tables, relationships, and seed data.
 
-Verify your toolchain is active:
+Verify the toolchain is active:
 
 ```sh
 mise ls
@@ -20,94 +28,166 @@ just --version
 bun --version
 ```
 
-## Installation
+## Installation and Setup
 
-1. Clone the repository:
+1. Clone the repository and enter the project directory:
 
 ```sh
 git clone <repository-url>
 cd gym
 ```
 
-2. Trust the project configuration (when `mise.toml` is present) and install pinned tools:
+2. Trust `mise.toml` and install pinned tools:
 
 ```sh
 mise trust
 mise install
 ```
 
-3. Install project dependencies (once `package.json` is added):
+3. Create your local environment file from the example template:
 
 ```sh
-bun install
+cp .env.example .env
+```
+
+Default `.env` values match a standard local DBngin MySQL installation (`127.0.0.1:3306`, user `root`, empty password, database `gym_management`) and enable developer mode (`DEV_MODE=true`), auto-sync (`AUTO_SYNC_MS=30000`), and session signing (`AUTH_SECRET`). Set `DEV_MODE=false` in `.env` to disable the top developer banner and login credential hints without modifying code.
+
+4. Install JavaScript and TypeScript dependencies:
+
+```sh
+just install
+```
+
+5. Start **MySQL 8.4** in DBngin on port `3306`, then initialize and seed the database:
+
+```sh
+just db-init
+```
+
+6. Open the database in TablePlus (optional):
+
+```sh
+just db-open
+```
+
+7. Start both the REST API (`http://localhost:3001`) and React SPA (`http://localhost:5173`):
+
+```sh
+just dev
 ```
 
 ## Task Recipes (`justfile`)
 
-Project tasks are defined in `justfile` instead of `Makefile`. Run `just` from the repository root to execute recipes.
+Run `just --list` to view all recipes, or execute any recipe directly:
 
-List all available recipes:
+| Recipe | Command | Description |
+| --- | --- | --- |
+| `install` | `just install` | Install workspace dependencies with `bun install` |
+| `dev` | `just dev` | Start backend API and frontend Vite dev server together |
+| `dev-api` | `just dev-api` | Run only the Bun REST API in watch mode |
+| `dev-web` | `just dev-web` | Run only the Vite React frontend dev server |
+| `db-check` | `just db-check` | Verify MySQL connectivity and print server version |
+| `db-init` | `just db-init` | Create `gym_management` schema and load seed records |
+| `db-reset` | `just db-reset` | Drop, recreate, and re-seed `gym_management` |
+| `db-open` | `just db-open` | Open `mysql://root@127.0.0.1:3306/gym_management` in TablePlus |
+| `test` | `just test` | Run backend unit/API tests and WCAG 4.5:1 contrast checks |
+| `typecheck` | `just typecheck` | Run TypeScript typechecking for backend and frontend |
+| `build` | `just build` | Build the production React bundle |
 
-```sh
-just --list
-```
+## Architecture Overview
 
-Run a specific recipe:
+### Database Schema (`db/schema.sql`)
 
-```sh
-just <recipe>
-```
+- **`users`**: Authentication accounts for `admin` and `trainer` roles (`id`, `full_name`, `email`, `password_hash`, `role`, `trainer_id`).
+- **`subscription_plans`**: Billing tiers (`id`, `name`, `duration_months`, `price`, `description`, `is_active`).
+- **`trainers`**: Coaching staff (`id`, `full_name`, `specialty`, `phone`, `email`, `status`).
+- **`memberships`**: Member enrollments linked to `subscription_plans(id)` (`ON DELETE RESTRICT`) and `trainers(id)` (`ON DELETE SET NULL`), with `start_date`, `end_date`, and `status`.
+- **`payments`**: Payment ledger linked to `memberships(id)` and `subscription_plans(id)` (`ON DELETE RESTRICT`), tracking `amount`, `payment_date`, `payment_method`, `status`, and unique `reference_no`.
 
-Recipes will be documented here as the application modules (frontend, backend, database, and test suites) are added.
+### Authentication (`/login`)
 
-## Repository Structure
+The application enforces role-based access control at `/login`:
+
+- **Admin (`admin@gym.local` / `admin123`)**: Full CRUD access across Overview, Memberships, Trainers, Plans, and Payments. Adding new trainers happens directly in the Trainers view without switching accounts.
+- **Trainer (`trainer@gym.local` / `trainer123`)**: Scoped access to Overview, assigned Members, Trainers, Plans, and linked Payment records.
+
+### REST API Endpoints (`backend/src/`)
+
+- `GET /api/health` : Database connectivity check
+- `GET /api/config` : Public runtime flags (`devMode`, `autoSyncMs`, and test hints when `DEV_MODE=true`)
+- `POST /api/auth/login`, `GET /api/auth/me` : Role-based login and session validation
+- `PUT /api/auth/profile`, `PUT /api/auth/password` : Update account profile details and password in MySQL
+- `GET /api/overview` : Summary metrics, recent payments, and plan enrollment counts
+- `GET / POST /api/memberships`, `PUT / DELETE /api/memberships/:id`
+- `GET / POST /api/trainers`, `PUT / DELETE /api/trainers/:id`
+- `GET / POST /api/plans`, `PUT / DELETE /api/plans/:id`
+- `GET / POST /api/payments`, `PUT / DELETE /api/payments/:id`
+
+### Repository Structure
 
 ```text
 .
-├── .gitignore    Ignored build, environment, and local tool files
-├── AGENTS.md     Project conventions for coding agents
-├── GEMINI.md     Project conventions for Gemini agents
-└── README.md     Project overview, setup, and troubleshooting
+├── .env.example          Environment template for MySQL and API port
+├── .gitignore            Ignored build artifacts, secrets, and generated reports
+├── AGENTS.md             Project conventions for coding agents
+├── DESIGN.md             Clean white studio design system tokens and component guide
+├── GEMINI.md             Project conventions for Gemini agents
+├── README.md             Project documentation and setup guide
+├── justfile              Task runner recipes
+├── mise.toml             Pinned bun and just versions
+├── package.json          Bun workspace root configuration
+├── db/
+│   ├── schema.sql        MySQL 8.4 DDL with foreign keys and check constraints
+│   └── seed.sql          Initial seed data for all four tables
+├── backend/
+│   ├── src/              Modular Bun HTTP router, MySQL pool, and validation
+│   └── tests/            Unit and REST API tests
+├── frontend/
+│   └── src/              React SPA, DESIGN.md CSS tokens, and CRUD views
+└── scripts/
+    └── check-contrast.ts WCAG 4.5:1 contrast verifier for light and dark tokens
 ```
-
-This layout is kept current as new packages, services, `mise.toml`, and `justfile` are introduced.
-
-## Git Workflow
-
-- **Branches**: Use `<type>/<scope>/<short-description>` in lowercase kebab-case (for example, `feat/frontend/workout-log-form` or `fix/backend/auth-token-expiry`).
-- **Commits**: Follow Conventional Commits with `<type>(<scope>): <imperative summary>` (for example, `feat(frontend): add workout log form`).
 
 ## Troubleshooting
 
-### `mise`, `just`, or `bun` command not found
+### `Cannot connect to MySQL on 127.0.0.1:3306`
 
-Ensure `mise` is activated in your shell profile (`~/.zshrc` or `~/.bashrc`), then reload your shell:
+Open DBngin and start the **mysql 8.4.7** service on port `3306`. Then run:
 
 ```sh
-source ~/.zshrc
+just db-check
+just db-init
+```
+
+### Opening the database manually in TablePlus
+
+If `just db-open` does not launch TablePlus automatically, create a MySQL connection in TablePlus with:
+
+- **Host**: `127.0.0.1`
+- **Port**: `3306`
+- **User**: `root`
+- **Password**: leave blank (or enter your `.env` `DB_PASSWORD`)
+- **Database**: `gym_management`
+
+### `bun` or `just` command not found
+
+Ensure `mise` is activated in `~/.zshrc` and trust the repository configuration:
+
+```sh
+eval "$(mise activate zsh)"
+mise trust
 mise install
 ```
 
-### Wrong runtime or tool version active
+### `Cannot delete` error when removing a plan or membership
 
-Check which tool versions `mise` resolves in the repository directory:
+MySQL enforces `ON DELETE RESTRICT` on active foreign-key relationships so billing and membership history stay consistent. Delete or reassign dependent payment or membership records before deleting the referenced plan or member.
 
-```sh
-mise current
-mise ls
-```
+### Stale dependencies or build cache
 
-If `mise.toml` was updated recently, run `mise trust && mise install` to sync local versions.
-
-### `just` fails with missing recipe or environment error
-
-Run `just --list` to confirm the exact recipe name. If a recipe depends on environment variables, verify your `.env` file matches `.env.example` (once added).
-
-### Dependency or cache errors with `bun`
-
-Clear installed modules and reinstall from the lockfile:
+Remove `node_modules` and reinstall cleanly:
 
 ```sh
-rm -rf node_modules
-bun install
+rm -rf node_modules backend/node_modules frontend/node_modules
+just install
 ```
